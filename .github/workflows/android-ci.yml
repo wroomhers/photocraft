@@ -1,0 +1,114 @@
+name: Android port CI
+
+on:
+  push:
+    branches: [android]
+  pull_request:
+    branches: [android]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-port-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  PHOTOCRAFT_NO_PRINT: "1"
+
+jobs:
+  rust-quality:
+    name: Rust format, unit tests, Clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev \
+            libxi-dev libgl1-mesa-dev libgtk-3-dev pkg-config cmake
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.95.0"
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-host
+
+      - name: Check formatting
+        run: cargo +1.95.0 fmt --all -- --check
+
+      - name: Android port unit tests (host)
+        run: cargo +1.95.0 test -p photocraft-android --locked
+
+      - name: Android port Clippy (host)
+        run: cargo +1.95.0 clippy -p photocraft-android --all-targets --locked -- -D warnings
+
+      - name: Shared egui UI Clippy (host)
+        run: cargo +1.95.0 clippy -p photocraft-ui-egui --all-targets --locked -- -D warnings
+
+  android-apk:
+    name: Android arm64/x86_64 debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free unused runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          test -x "$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.95.0"
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-cross
+
+      - name: Validate Rust build script syntax
+        run: bash -n apps/photocraft-android/android/build-rust.sh
+
+      - name: Check Rust Android target
+        run: cargo +1.95.0 check -p photocraft-android --target aarch64-linux-android --locked
+
+      - name: Assemble Android debug APK
+        working-directory: apps/photocraft-android/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Verify packaged native libraries
+        run: |
+          APK=apps/photocraft-android/android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep 'lib/arm64-v8a/libphotocraft_android.so'
+          unzip -l "$APK" | grep 'lib/x86_64/libphotocraft_android.so'
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: photocraft-android-debug-apk
+          path: apps/photocraft-android/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
