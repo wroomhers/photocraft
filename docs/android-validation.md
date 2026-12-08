@@ -3,7 +3,7 @@
 The `android` branch has a dedicated GitHub Actions workflow:
 [`Android port CI`](../.github/workflows/android-ci.yml).
 
-The workflow runs on pushes to `android`, pull requests targeting `android`, and manual dispatch (when available in Actions). It does not deploy to Google Play or sign a release build.
+The workflow runs on pushes to `android`, pull requests targeting `android`, and manual dispatch (when available in Actions). It does not deploy to Google Play or sign a release build. CI results are a merge gate, not proof of hardware compatibility.
 
 ## Automated checks
 
