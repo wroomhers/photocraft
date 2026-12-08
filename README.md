@@ -9,6 +9,10 @@
 
 <h1 align="center">PhotoCraft</h1>
 
+> [!IMPORTANT]
+> **Community-maintained Android tablet port.** The [`android` branch](https://github.com/wroomhers/photocraft/tree/android) contains this fork's Android and S Pen implementation; it is **not an official Android release** of upstream PhotoCraft/ArtCraft.
+> See the [Android build instructions](apps/photocraft-android/README.md) and [contribution guide](CONTRIBUTING.md). To contribute, open pull requests **against `android`**, not `main`.
+
 <p align="center">
   <b>Image editing; an open-source, clean-room reimplementation of Adobe Photoshop, rebuilt in pure Rust.</b><br>
   Layers, masks, adjustment layers, layer styles, type, vectors, brushes and real PSD files,<br>
